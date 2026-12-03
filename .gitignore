@@ -81,3 +81,6 @@ ffmpeg.zip
 ffmpeg
 in/
 MUSIC_FEATURE_ADD.png
+
+# Local MCP config (may hold API keys)
+.mcp.json
