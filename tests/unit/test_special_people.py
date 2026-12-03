@@ -52,3 +52,14 @@ def test_roast_redirect_targets_the_asker():
 def test_owner_answer_names_both_owners():
     for answer in sp.OWNER_ANSWERS:
         assert "naamwahab" in answer and "aalu" in answer
+
+
+def test_mentions_mina_by_name_or_ping():
+    assert sp.mentions_mina("mina kahan hai", [])
+    assert sp.mentions_mina("hey there", [sp.MINA_ID])
+    assert not sp.mentions_mina("dominant team", [])
+
+
+def test_owner_praise_only_sometimes():
+    assert "Hype them up" in sp.reply_rules(sp.AALU_ID, roll=0.1)
+    assert "no need to praise" in sp.reply_rules(sp.AALU_ID, roll=0.9)

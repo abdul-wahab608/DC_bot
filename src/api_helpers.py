@@ -18,10 +18,12 @@ except ImportError:
 logger = get_logger(__name__)
 
 _GEMINI_MODEL = "gemini-3.1-flash-lite"
-_GEMINI_URL = (
-    f"https://generativelanguage.googleapis.com/v1beta/models/"
-    f"{_GEMINI_MODEL}:generateContent"
-)
+# Tried when every key fails on the main model (it returns 503 "overloaded" or times out at busy hours).
+_GEMINI_FALLBACK_MODEL = "gemini-flash-lite-latest"
+
+
+def _gemini_url(model: str) -> str:
+    return f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 _PROTECTED_CLASS_SLUR_PATTERNS = [
     re.compile(pattern, re.IGNORECASE)
     for pattern in (
@@ -391,11 +393,21 @@ async def _gemini_request(
         logger.warning("No Gemini API keys configured.")
         return None
 
-    global _gemini_key_index
+    for model in (_GEMINI_MODEL, _GEMINI_FALLBACK_MODEL):
+        result = await _gemini_request_keys(keys, model, payload)
+        if result is not None:
+            return result
+        if model == _GEMINI_MODEL:
+            logger.warning("Gemini main model unavailable, trying fallback", extra={"fallback": _GEMINI_FALLBACK_MODEL})
+    return None
 
-    # Start from current index, try each key once
+
+async def _gemini_request_keys(keys: list[str], model: str, payload: dict[str, Any]) -> str | None:
+    """Try one model with each key in turn (round-robin start, retry once per key on 429/5xx/timeout)."""
+    global _gemini_key_index
     num_keys = len(keys)
     start_index = _gemini_key_index % num_keys
+    url = _gemini_url(model)
 
     for i in range(num_keys):
         key_index = (start_index + i) % num_keys
@@ -404,7 +416,7 @@ async def _gemini_request(
         async def _request(k=key):
             async with aiohttp.ClientSession() as session:
                 async with session.post(
-                    _GEMINI_URL,
+                    url,
                     params={"key": k},
                     json=payload,
                     headers={"Content-Type": "application/json"},
@@ -445,7 +457,7 @@ async def _gemini_request(
                 retries=1,
                 delay=0.5,
                 backoff=1.5,
-                log_message=f"Gemini request retry (key {key_index + 1})",
+                log_message=f"Gemini request retry ({model}, key {key_index + 1})",
             )
             if result is not None:
                 # Advance index so next request starts from the next key (round-robin)
@@ -458,7 +470,7 @@ async def _gemini_request(
                     extra={"key_index": key_index + 1},
                 )
                 continue
-            logger.error("All Gemini keys exhausted after retries")
+            logger.error("All Gemini keys exhausted after retries", extra={"model": model})
         except Exception as e:
             logger.exception("Gemini request error", extra={"key_index": key_index + 1, "error": str(e)})
             return None

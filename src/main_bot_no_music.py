@@ -1579,14 +1579,25 @@ _last_replied_users: dict[int, int] = {}
 _recent_bot_replies: dict[int, deque[str]] = {}
 _RECENT_REPLIES_PER_CHANNEL = 12
 AI_CHAT_CHANNEL_TYPES = (discord.TextChannel, discord.VoiceChannel, discord.Thread)
-_UNHINGED_CHANNELS = {"boises", "mirzapur"}
+_UNHINGED_CHANNELS = {"boises", "boizes", "mirzapur"}
+# AI chat only happens in these channels; elsewhere the bot stays silent (commands and automations still work).
+_AI_CHAT_CHANNELS = {"general", "chotu-channel"} | _UNHINGED_CHANNELS
+_mina_line_last: dict[int, float] = {}  # channel_id -> last time the mina line was sent
+
+
+def _chat_channel_key(channel) -> str:
+    """Channel name without emoji or decoration (e.g. a styled boises name -> 'boises'); threads use their parent."""
+    if isinstance(channel, discord.Thread) and channel.parent:
+        channel = channel.parent
+    return _re.sub(r"[^a-z0-9-]", "", (getattr(channel, "name", "") or "").lower())
+
 
 # Proactive dead-chat state
 _channel_objects: dict[int, discord.TextChannel] = {}
 _proactive_last_fired: dict[int, float] = {}
 _PROACTIVE_QUIET_MIN = 1800  # channel must be quiet for at least 30 min
 _PROACTIVE_QUIET_MAX = 7200  # but not more than 2 hrs (then it's just dead)
-_PROACTIVE_ALLOWED_CHANNELS = {"general", "General", "boises", "bot-tunning"}
+_PROACTIVE_ALLOWED_CHANNELS = _AI_CHAT_CHANNELS
 _PROACTIVE_COOLDOWN = 10800  # 3 hrs minimum between proactive fires per channel
 LOW_SIGNAL_AI_MESSAGES = {
     "bot",
@@ -1765,10 +1776,12 @@ async def maybe_send_ai_chat_reply(message):
 
     if message.author.bot or not message.guild:
         return
+    channel_name = _chat_channel_key(message.channel)
+    if channel_name not in _AI_CHAT_CHANNELS:
+        return
 
     now = time.time()
     channel_id = message.channel.id
-    channel_name = message.channel.name if hasattr(message.channel, "name") else ""
     content_lower = message.content.lower() if message.content else ""
     raw_content = (message.content or "")[:200]
     cleaned_content = _sanitize_ai_history_content(
@@ -1845,6 +1858,24 @@ async def maybe_send_ai_chat_reply(message):
             message.author.display_name, message.author.id, roast_target
         )
         logger.info("roast redirected", extra={"target": special_people.NAMES[roast_target]})
+
+    # --- Someone brings up mina: a rare fixed line, at most once per channel every 6 hours ---
+    if (
+        message.author.id != special_people.MINA_ID
+        and not roast_redirect
+        and special_people.mentions_mina(content_lower, [m.id for m in message.mentions])
+        and random.random() < special_people.MINA_LINE_CHANCE
+        and now - _mina_line_last.get(channel_id, 0) > 6 * 3600
+    ):
+        _mina_line_last[channel_id] = now
+        reply = special_people.MINA_LINE
+        try:
+            async with message.channel.typing():
+                await asyncio.sleep(_typing_delay(reply))
+            await message.reply(reply, mention_author=False)
+        except Exception:
+            logger.exception("mina line failed")
+        return
 
     # --- Direct mention: always reply, bypass probability ---
     # Owners and (mostly) mina get a conversational reply instead of a savage comeback.
@@ -2490,7 +2521,7 @@ async def proactive_chat_check():
     candidates = [
         (cid, ch)
         for cid, ch in _channel_objects.items()
-        if ch.name in _PROACTIVE_ALLOWED_CHANNELS
+        if _chat_channel_key(ch) in _PROACTIVE_ALLOWED_CHANNELS
         and _PROACTIVE_QUIET_MIN
         <= now - _channel_last_seen.get(cid, 0)
         <= _PROACTIVE_QUIET_MAX

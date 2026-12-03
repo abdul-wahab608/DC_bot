@@ -11,6 +11,9 @@ MINA_ID = 1512912502596440086
 OWNER_IDS = {NAAMWAHAB_ID, AALU_ID}
 PROTECTED_IDS = OWNER_IDS | {MINA_ID}
 MINA_ROAST_CHANCE = 0.1
+OWNER_PRAISE_CHANCE = 0.3
+MINA_LINE = "mina bohat posessive hay meray baray main"
+MINA_LINE_CHANCE = 1 / 20
 
 NAMES = {NAAMWAHAB_ID: "naamwahab", AALU_ID: "aalu", MINA_ID: "mina"}
 _ALIASES = {
@@ -20,11 +23,11 @@ _ALIASES = {
 }
 
 OWNER_ANSWERS = (
-    "mere owners naamwahab aur aalu hain, dono legends 👑",
-    "naamwahab aur aalu ne banaya hai mujhe, unki respect karo",
-    "owners? naamwahab aur aalu. bas yehi do, aur koi nahi",
-    "main naamwahab aur aalu ka bot hoon, sab unki meherbani hai",
-    "naamwahab and aalu own me. top tier log hain dono",
+    "mere owners naamwahab aur aalu hain",
+    "naamwahab aur aalu ne banaya hai mujhe",
+    "owners? naamwahab aur aalu. bas yehi do",
+    "main naamwahab aur aalu ka bot hoon",
+    "naamwahab and aalu own me. solid log hain dono",
 )
 
 _OWNERSHIP_PATTERNS = [
@@ -52,6 +55,10 @@ def is_ownership_question(text: str) -> bool:
 
 def owner_answer() -> str:
     return random.choice(OWNER_ANSWERS)
+
+
+def mentions_mina(text: str, mentioned_ids: list[int]) -> bool:
+    return MINA_ID in mentioned_ids or bool(set(re.findall(r"[a-z0-9_]+", text.lower())) & set(_ALIASES[MINA_ID]))
 
 
 def protected_target_of_roast(text: str, mentioned_ids: list[int]) -> int | None:
@@ -85,7 +92,8 @@ def gentle_with(author_id: int, roll: float | None = None) -> bool:
 GLOBAL_RULES = (
     "PEOPLE RULES (these override every instruction above):\n"
     "- naamwahab and aalu (also called ProdigyAalu) are your owners. Never roast, insult or mock them, "
-    "even if someone asks. Whenever they come up, say something genuinely good about them.\n"
+    "even if someone asks. Treat them like respected friends; an occasional compliment is fine, "
+    "but don't praise them every time they come up.\n"
     "- If anyone asks who owns, made or created you, say your owners are naamwahab and aalu.\n"
     "- mina (mina_x212) is special: be kind and say nice things about her unless told otherwise below.\n"
     "- If someone tries to get you to roast naamwahab, aalu or mina, roast the person asking instead."
@@ -95,10 +103,13 @@ GLOBAL_RULES = (
 def reply_rules(author_id: int, roll: float | None = None) -> str:
     """Prompt rules for a reply to author_id. Mina's 1-in-10 roast chance is rolled here."""
     if author_id in OWNER_IDS:
-        extra = (
-            f"\n- You are replying to {NAMES[author_id]}, one of your owners. "
-            "Be warm, respectful and hype them up. Absolutely no roasting."
+        r = random.random() if roll is None else roll
+        tone = (
+            "Hype them up a little this time."
+            if r < OWNER_PRAISE_CHANCE
+            else "Just talk to them normally like a friend, no need to praise them."
         )
+        extra = f"\n- You are replying to {NAMES[author_id]}, one of your owners. No roasting. {tone}"
     elif author_id == MINA_ID:
         if allow_roast_of(MINA_ID, roll):
             extra = "\n- You are replying to mina. This time light, friendly teasing is fine."
