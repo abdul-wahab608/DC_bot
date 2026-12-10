@@ -393,8 +393,11 @@ async def _gemini_request(
         },
     }
     if relaxed_harassment:
+        # Gemini rates ordinary gaali ("bc", "maa behen") as HIGH harassment and MEDIUM sexual, so
+        # BLOCK_ONLY_HIGH still blocked most crude replies. Hate speech keeps the default threshold.
         payload["safetySettings"] = [
-            {"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_ONLY_HIGH"},
+            {"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_NONE"},
+            {"category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "BLOCK_ONLY_HIGH"},
         ]
 
     keys = _get_gemini_keys()
@@ -451,7 +454,13 @@ async def _gemini_request_keys(keys: list[str], model: str, payload: dict[str, A
                             extra={"block_reason": block_reason, "body": text[:300]},
                         )
                         return _blocked_reply_reason(block_reason)
-                    result = candidates[0]["content"]["parts"][0]["text"].strip()
+                    parts = candidates[0].get("content", {}).get("parts")
+                    if not parts:
+                        # The reply itself was filtered (finishReason SAFETY etc.), not the prompt.
+                        finish_reason = candidates[0].get("finishReason")
+                        logger.warning("Gemini reply filtered", extra={"finish_reason": finish_reason})
+                        return None
+                    result = parts[0].get("text", "").strip()
                     if _is_unsafe_ai_output(result):
                         logger.warning(
                             "Gemini output blocked by local guard",
