@@ -42,6 +42,7 @@ from api_helpers import (
     fetch_ai_persona_reply,
     fetch_ai_dead_chat_starter,
     fetch_ai_unhinged_reply,
+    spice_rules,
 )
 from music_player import setup_music_commands
 import special_people
@@ -1578,7 +1579,7 @@ _RECENT_REPLIES_PER_CHANNEL = 12
 AI_CHAT_CHANNEL_TYPES = (discord.TextChannel, discord.VoiceChannel, discord.Thread)
 _UNHINGED_CHANNELS = {"boises", "boizes", "mirzapur"}
 # AI chat only happens in these channels; elsewhere the bot stays silent (commands and automations still work).
-_AI_CHAT_CHANNELS = {"general", "chotu-channel"} | _UNHINGED_CHANNELS
+_AI_CHAT_CHANNELS = {"general", "chotu-channel", "yakk-core-chat"} | _UNHINGED_CHANNELS
 _mina_line_last: dict[int, float] = {}  # channel_id -> last time the mina line was sent
 
 
@@ -1855,6 +1856,12 @@ async def maybe_send_ai_chat_reply(message):
             message.author.display_name, message.author.id, roast_target
         )
         logger.info("roast redirected", extra={"target": special_people.NAMES[roast_target]})
+
+    # About 4 replies in 10 go for a jugat, a blunt point or dark humor. Placed before the
+    # people rules so those still win (owners and mina stay protected).
+    spice = spice_rules()
+    if spice:
+        rules = spice + rules
 
     # --- Someone brings up mina: a rare fixed line, at most once per channel every 6 hours ---
     if (
