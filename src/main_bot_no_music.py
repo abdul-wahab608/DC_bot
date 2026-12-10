@@ -1580,9 +1580,9 @@ _last_replied_users: dict[int, int] = {}
 _recent_bot_replies: dict[int, deque[str]] = {}
 _RECENT_REPLIES_PER_CHANNEL = 12
 AI_CHAT_CHANNEL_TYPES = (discord.TextChannel, discord.VoiceChannel, discord.Thread)
-_UNHINGED_CHANNELS = {"boises", "boizes", "mirzapur"}
+_UNHINGED_CHANNELS = {"boises", "boizes", "mirzapur", "yakk-core-chat"}
 # AI chat only happens in these channels; elsewhere the bot stays silent (commands and automations still work).
-_AI_CHAT_CHANNELS = {"general", "chotu-channel", "yakk-core-chat"} | _UNHINGED_CHANNELS
+_AI_CHAT_CHANNELS = {"general", "chotu-channel"} | _UNHINGED_CHANNELS
 _mina_line_last: dict[int, float] = {}  # channel_id -> last time the mina line was sent
 
 
@@ -1985,13 +1985,22 @@ async def maybe_send_ai_chat_reply(message):
             if not e.animated
         }
         emoji_names = [token for _, token in sorted(emoji_tokens_by_name.items())][:75]
-        reply = await fetch_ai_comeback_reply(
-            ref.resolved.content[:200],
-            cleaned_content,
-            message.author.display_name,
-            emoji_names,
-            extra_rules=rules,
-        )
+        if channel_name in _UNHINGED_CHANNELS:
+            reply = await fetch_ai_unhinged_reply(
+                prior_history + [f"{bot.user.name}: {ref.resolved.content[:200]}"],
+                emoji_names,
+                f"{message.author.display_name} replied to you: {cleaned_content}",
+                avoid_phrases=list(_recent_bot_replies.get(channel_id, ())),
+                extra_rules=rules,
+            )
+        else:
+            reply = await fetch_ai_comeback_reply(
+                ref.resolved.content[:200],
+                cleaned_content,
+                message.author.display_name,
+                emoji_names,
+                extra_rules=rules,
+            )
         if not reply or len(reply) <= 2:
             logger.info("ai reply skipped", extra={"path": "comeback", "reason": "empty_ai_reply"})
         if reply and len(reply) > 2:
@@ -2123,7 +2132,10 @@ async def maybe_send_ai_chat_reply(message):
     if is_active_chat:
         base_chance *= 1.5
 
-    if not is_active_chat and not is_funny:
+    if channel_name in _UNHINGED_CHANNELS:
+        # Unhinged lanes: the bot is a regular, jumping in on about a third of messages.
+        base_chance = 0.45 if is_active_chat else 0.30
+    elif not is_active_chat and not is_funny:
         return
 
     if random.random() >= base_chance:

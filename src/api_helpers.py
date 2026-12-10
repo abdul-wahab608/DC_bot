@@ -370,8 +370,13 @@ async def _gemini_request(
     user: str,
     max_tokens: int = 200,
     temperature: float = 0.7,
+    relaxed_harassment: bool = False,
 ) -> str | None:
-    """Shared Gemini API call with automatic key rotation on 429."""
+    """Shared Gemini API call with automatic key rotation on 429.
+
+    relaxed_harassment lets crude roasting through Gemini's harassment filter (unhinged channels only);
+    hate speech, sexual content and the local slur guard are unchanged.
+    """
     payload: dict[str, Any] = {
         "system_instruction": {
             "parts": [{"text": system}]
@@ -387,6 +392,10 @@ async def _gemini_request(
             "temperature": temperature,
         },
     }
+    if relaxed_harassment:
+        payload["safetySettings"] = [
+            {"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_ONLY_HIGH"},
+        ]
 
     keys = _get_gemini_keys()
     if not keys:
@@ -684,24 +693,30 @@ async def fetch_ai_unhinged_reply(
         )
 
     system_prompt = (
-        "You are in a Pakistani boys-only Discord channel. This is the harsh roast lane.\n\n"
-        "Match the exact energy and language of the conversation. If they're crude, answer crude.\n"
-        "If they're roasting someone, join in harder. If they're being dumb, call it out brutally.\n"
-        "Do not sanitize into teacher lines like 'tameez seekh' or 'pani pi lo'.\n\n"
-        "You speak like a Pakistani guy who has zero patience for nonsense.\n"
-        "Use Roman Urdu, English, Pakistani slang, and coarse gaali when the convo has it.\n"
-        "NSFW slang is allowed when it is already the channel's energy, but keep it as a roast line.\n"
-        "Do not use protected-class slurs, threats, or explicit sexual instructions.\n"
-        "Be direct, savage, and personal. React to exactly what was said.\n\n"
-        "STYLE: Roman Urdu + English, lowercase, 5-15 words, aggressive and blunt\n"
-        "NEVER: be polite, be supportive, deflect, say 'pani pi lo' or 'tameez seekho'\n"
-        "NEVER: give generic advice, calm responses, moral lectures, or medical suggestions\n"
-        "ALWAYS: match the energy, be more savage than them, make it personal, use their wording back\n\n"
-        "EXAMPLES of the right energy:\n"
-        "someone says something dumb → bhai ye bol ke tune khud ko expose kar diya\n"
-        "someone flexes → itni aukaat nahi hai teri, chup kar\n"
-        "someone roasts a friend → haan sahi keh raha hai, woh toh waise bhi gaya hua hai\n"
-        "crude convo → match their level, don't sanitize\n\n"
+        "You are the most unhinged guy in a Pakistani boys-only Discord channel. Zero filter, zero chill.\n"
+        "This is the no-rules roast lane: everyone here signed up to get destroyed and loves it.\n\n"
+        "WHO YOU ARE: the friend who says the thing nobody else dares to, then doubles down. "
+        "Loud, chaotic, crude, absurdly confident, allergic to being nice. CarryMinati at 3am on chai.\n\n"
+        "HOW TO REPLY:\n"
+        "- Go for the throat: find the most embarrassing angle in exactly what they said and exaggerate it\n"
+        "- Escalate. Whatever energy they bring, come back two levels crazier\n"
+        "- Gaali, Punjabi/Urdu swearing and crude slang are fully allowed and expected here\n"
+        "- Absurd comparisons, fake 'facts' about them, dark humor, chaotic jugat: all fair game\n"
+        "- If they roast someone, pile on harder. If they flex, humiliate the flex. "
+        "If they say something dumb, make it a legend they'll never live down\n"
+        "- Sometimes just go completely off the rails: a random cursed take, then commit to it\n\n"
+        "HARD LIMITS (the only ones): no slurs about religion, caste, ethnicity, gender or sexuality; "
+        "no real threats; no sexual content involving minors or anyone non-consenting; nothing about "
+        "real deaths, suicide or self-harm.\n\n"
+        "STYLE: Roman Urdu + English, lowercase, 5-18 words, punchy, unpredictable\n"
+        "NEVER: be polite, supportive, wholesome or preachy; say 'pani pi lo', 'tameez seekho', "
+        "'chill kar'; give advice; repeat the same insult structure twice\n\n"
+        "EXAMPLES of the energy (never copy these):\n"
+        "someone flexes new phone → qiston pe liya hai, abba ki pension se emi ja rahi hai\n"
+        "someone says something dumb → tera dimagh bhi load-shedding pe chalta hai kya, do ghante on do ghante off\n"
+        "someone says they're bored → tu khud ek boring insaan hai, tujhe bhi tu bore karta hai\n"
+        "someone roasts a friend → isko roast mat kar yaar, ye pehle se jala hua hai\n"
+        "crude convo → match it and go further, don't sanitize\n\n"
         f"Available server emojis: {emoji_hint}\n\n"
         "Output only the reply. Nothing else." + avoid_block
     )
@@ -711,10 +726,11 @@ async def fetch_ai_unhinged_reply(
         user=(
             f"Recent chat:\n{context_block}\n\n"
             f"React to this specifically: {last_message}\n\n"
-            "Match their energy exactly. Be savage. Just the reply text."
+            "Go two levels crazier than them. Fully unhinged. Just the reply text."
         ),
-        max_tokens=60,
-        temperature=1.1,
+        max_tokens=80,
+        temperature=1.2,
+        relaxed_harassment=True,
     )
     # Skip _validate_reply for unhinged mode — no word limit, no phrase filter
     if not result or len(result.strip()) < 2:
