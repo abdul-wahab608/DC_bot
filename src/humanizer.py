@@ -291,6 +291,7 @@ def setup_humanizer_commands(bot) -> None:
         public="Post the result in the channel instead of only showing it to you",
     )
     @app_commands.choices(tone=_TONE_CHOICES)
+    @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=False)
     async def humanize_cmd(
         interaction: discord.Interaction,
         text: str | None = None,

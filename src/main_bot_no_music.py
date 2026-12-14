@@ -57,6 +57,8 @@ logger = get_logger(__name__)
 # Bot setup with intents
 intents = discord.Intents.all()
 bot = commands.Bot(command_prefix="!", intents=intents)
+# Slash commands are server-only by default; /humanize opts in to DMs (see humanizer.py).
+bot.tree.allowed_contexts = app_commands.AppCommandContext(guild=True, dm_channel=False, private_channel=False)
 logger.info("Bot initialized", extra={"command_prefix": "!"})
 
 # Register TTS commands (/speak, /converse, /stopconversing, /vcleave)
@@ -2231,9 +2233,49 @@ async def maybe_send_ai_chat_reply(message):
         logger.exception("AI chat reply failed")
 
 
+# ==================== DMs: only hi/hello and /humanize ====================
+_DM_SALAM = _re.compile(r"^\s*(salam|salaam|slam|aoa|assalam\w*|asalam\w*)", _re.IGNORECASE)
+_DM_GREETING = _re.compile(
+    r"^\s*(hi+|hello+|hey+|hiya|helo|yo+|sup|wassup|kya haal|kaise ho|kese ho|how are you|good (morning|evening|night))\b",
+    _re.IGNORECASE,
+)
+_DM_GREETING_REPLIES = (
+    "hello! DMs mein main sirf /humanize karta hoon. text paste karo ya .txt/.md/.docx file attach karo",
+    "hey! yahan bas /humanize chalta hai, AI wala text do, insaan wala bana dunga",
+    "hi! kuch AI-sounding likha hai? /humanize use karo, baqi sab server mein milta hoon",
+)
+_DM_HINT = "DMs mein sirf /humanize chalta hai. baqi sab Quetta Tea Corner mein"
+_DM_HINT_COOLDOWN = 600  # seconds between "only /humanize here" hints per user
+_dm_last_reply: dict[int, float] = {}
+
+
+async def _handle_dm(message: discord.Message) -> None:
+    """Greetings get a short hello; anything else gets one hint every 10 minutes. No AI in DMs."""
+    text = message.content or ""
+    if _DM_SALAM.match(text):
+        reply = "walaikum salam! " + random.choice(_DM_GREETING_REPLIES)
+    elif _DM_GREETING.match(text):
+        reply = random.choice(_DM_GREETING_REPLIES)
+    elif time.time() - _dm_last_reply.get(message.author.id, 0) > _DM_HINT_COOLDOWN:
+        reply = _DM_HINT
+    else:
+        return
+    _dm_last_reply[message.author.id] = time.time()
+    try:
+        await message.channel.send(reply)
+    except discord.HTTPException:
+        logger.exception("DM reply failed")
+
+
 @bot.event
 async def on_message(message):
     global sticky_message_id
+
+    if message.guild is None:
+        if not message.author.bot:
+            await _handle_dm(message)
+        await bot.process_commands(message)
+        return
 
     # Passively build user profile on every non-bot guild message
     if not message.author.bot and message.guild and message.content:
