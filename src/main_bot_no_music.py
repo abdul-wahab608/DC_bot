@@ -47,6 +47,7 @@ from api_helpers import (
 from tts_player import setup_tts_commands
 import special_people
 from user_memory import memory_paused, refresh_facts, relevant_facts, setup_memory_commands
+from humanizer import setup_humanizer_commands
 
 
 # Configure structured logging
@@ -1570,6 +1571,7 @@ async def _update_user_profile(message: discord.Message) -> None:
 
 
 setup_memory_commands(bot, _user_profiles, _user_profiles_store, _PROFILE_MIN_MESSAGES)
+setup_humanizer_commands(bot)
 
 
 # ==================== INTELLIGENT AUTO-REPLY SYSTEM ====================
